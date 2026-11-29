@@ -635,6 +635,7 @@ fn overlap_with_a_finished_owner_is_merged_with_markers() {
     // The yielder keeps its overlapping change and tries to finish.
     let reason = stop(&shared, "yielder").expect("markers to resolve");
     assert!(reason.contains("conflict markers"), "{reason}");
+    assert!(reason.contains("m.py (1 conflict)"), "says where: {reason}");
     assert!(fs::read_to_string(yielder_wt.join("m.py")).unwrap().contains("<<<<<<<"));
     assert!(
         stop(&shared, "yielder")
@@ -779,6 +780,53 @@ fn lean_non_conforming_without_progress_is_not_held_again() {
             assert_eq!(again, None, "no third hold without progress");
         } else {
             assert!(again.is_some(), "the previous gate holds again");
+        }
+    }
+}
+
+/// Lean hotspot warnings: after two agents collide in a file, a third agent
+/// that edits the same file is told once where, so it can avoid that place.
+#[test]
+fn lean_hotspot_warning_reaches_other_agents_in_the_file() {
+    for lean in [false, true] {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("repo");
+        fs::create_dir_all(&root).unwrap();
+        git(&root, &["init", "-q", "-b", "main"]);
+        fs::write(root.join("m.py"), BASE).unwrap();
+        git(&root, &["add", "."]);
+        git(&root, &["commit", "-q", "-m", "base"]);
+        let repo = Repo::open(&root).unwrap();
+        let base = repo.rev_parse("HEAD").unwrap();
+        let mut st = State::new(
+            repo.clone(),
+            base.clone(),
+            Mode::Enforce,
+            None,
+            Duration::from_millis(300),
+        )
+        .unwrap();
+        st.regions = true;
+        st.lean = lean;
+        let mut wts = Vec::new();
+        for name in ["owner", "yielder", "third"] {
+            let wt = tmp.path().join("wt").join(name);
+            repo.worktree_add(&wt, &format!("b/{name}"), &base).unwrap();
+            st.add_agent(name, wt.clone(), format!("b/{name}"), "task");
+            wts.push(wt);
+        }
+        let shared: Shared = Arc::new(Mutex::new(st));
+        edit(&shared, "owner", &wts[0], &BASE.replace("return 1", "return 10"));
+        let out = edit(&shared, "yielder", &wts[1], &BASE.replace("return 1", "return 11"));
+        assert!(out.contains("region conflict"), "{out}");
+        // A third agent changes another function of the same file.
+        let out = edit(&shared, "third", &wts[2], &BASE.replace("return 2", "return 20"));
+        assert_eq!(out.contains("heads-up"), lean, "lean {lean}: {out}");
+        if lean {
+            assert!(out.contains("near line"), "{out}");
+            // Told once only.
+            let again = edit(&shared, "third", &wts[2], &BASE.replace("return 2", "return 21"));
+            assert!(!again.contains("heads-up"), "{again}");
         }
     }
 }

@@ -319,6 +319,11 @@ impl Directory {
         self.agents.keys()
     }
 
+    /// The task an agent registered with (first line of its ticket).
+    pub fn task_of(&self, agent: &AgentId) -> Option<&str> {
+        self.agents.get(agent).and_then(|e| e.task.as_deref())
+    }
+
     /// Current published version of a symbol's contract (0 = base revision).
     pub fn version(&self, symbol: &SymbolId) -> u64 {
         self.symbols.get(symbol).map_or(0, |e| e.version())

@@ -168,6 +168,10 @@ pub struct State {
     /// Pairs (yielder, owner) with a region yielded at some point: the owner's
     /// finished work is handed over to the yielder.
     pub(crate) region_yields: BTreeSet<(String, String)>,
+    /// Lean: places where two agents collided, `file -> (base line, owner)`,
+    /// and the agents already warned about a file's hotspots.
+    pub(crate) hotspots: BTreeMap<String, Vec<(u32, String)>>,
+    pub(crate) hotspot_warned: BTreeSet<(String, String)>,
     /// Waits-for graph of the finish gate, across the contract and region
     /// layers: agent -> agents it is currently waiting for. A wait that would
     /// close a cycle is never entered (no cross-layer deadlock).
@@ -222,6 +226,8 @@ impl State {
             publish_debounce: Duration::ZERO,
             region_alerted: BTreeSet::new(),
             region_yields: BTreeSet::new(),
+            hotspots: BTreeMap::new(),
+            hotspot_warned: BTreeSet::new(),
             waiting: BTreeMap::new(),
             file_owners: BTreeMap::new(),
             overlap_alerted: BTreeSet::new(),
