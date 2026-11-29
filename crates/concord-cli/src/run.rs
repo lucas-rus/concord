@@ -844,6 +844,21 @@ fn evaluate_task_checks(tasks: &[Task], dir: &Path) -> (usize, Vec<FailingTaskCh
     (all_unique.len(), failing_tasks)
 }
 
+/// Order in which branches are integrated. With --lean: the order agents
+/// (last) finished. During the run each finishing agent receives the code of
+/// agents that finished before it, theirs placed first; integrating in another
+/// order re-combines the same insertions differently, and the branches that
+/// already contain them then conflict (efficiency pilot hy4-effpilot4 run 11:
+/// 3 conflicts in dependency order, one union-able overlap in finish order).
+/// Agents that never finished follow, in dependency order.
+pub fn integration_order(st: &State) -> Vec<String> {
+    let mut order = merge_order(st);
+    if st.lean {
+        order.sort_by_key(|n| st.agents.get(n).and_then(|a| a.finish_seq).unwrap_or(u64::MAX));
+    }
+    order
+}
+
 /// Order agents so that producers merged into an agent (and contract producers
 /// whose symbols an agent depends on) come before it, breaking ties by task rank.
 pub(crate) fn merge_order(st: &State) -> Vec<String> {
@@ -1114,7 +1129,7 @@ pub fn run(cfg: &RunConfig) -> Result<RunReport> {
     // Integrate in dependency order with verified union merge and batch-and-bisect.
     let order = {
         let st = shared.lock().expect("state");
-        merge_order(&st)
+        integration_order(&st)
     };
     let mut integration = Integration {
         order,

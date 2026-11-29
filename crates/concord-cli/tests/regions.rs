@@ -784,11 +784,12 @@ fn lean_non_conforming_without_progress_is_not_held_again() {
     }
 }
 
-/// Lean hotspot warnings: after two agents collide in a file, a third agent
-/// that edits the same file is told once where, so it can avoid that place.
+/// With --lean, branches are integrated in the order the agents finished
+/// (each finisher holds the earlier finishers' code), then the agents that
+/// never finished.
 #[test]
-fn lean_hotspot_warning_reaches_other_agents_in_the_file() {
-    for lean in [false, true] {
+fn lean_integrates_in_finish_order() {
+    for lean in [true] {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().join("repo");
         fs::create_dir_all(&root).unwrap();
@@ -803,30 +804,20 @@ fn lean_hotspot_warning_reaches_other_agents_in_the_file() {
             base.clone(),
             Mode::Enforce,
             None,
-            Duration::from_millis(300),
+            Duration::from_millis(200),
         )
         .unwrap();
         st.regions = true;
         st.lean = lean;
-        let mut wts = Vec::new();
-        for name in ["owner", "yielder", "third"] {
+        for name in ["a", "b", "c"] {
             let wt = tmp.path().join("wt").join(name);
             repo.worktree_add(&wt, &format!("b/{name}"), &base).unwrap();
-            st.add_agent(name, wt.clone(), format!("b/{name}"), "task");
-            wts.push(wt);
+            st.add_agent(name, wt, format!("b/{name}"), "task");
         }
         let shared: Shared = Arc::new(Mutex::new(st));
-        edit(&shared, "owner", &wts[0], &BASE.replace("return 1", "return 10"));
-        let out = edit(&shared, "yielder", &wts[1], &BASE.replace("return 1", "return 11"));
-        assert!(out.contains("region conflict"), "{out}");
-        // A third agent changes another function of the same file.
-        let out = edit(&shared, "third", &wts[2], &BASE.replace("return 2", "return 20"));
-        assert_eq!(out.contains("heads-up"), lean, "lean {lean}: {out}");
-        if lean {
-            assert!(out.contains("near line"), "{out}");
-            // Told once only.
-            let again = edit(&shared, "third", &wts[2], &BASE.replace("return 2", "return 21"));
-            assert!(!again.contains("heads-up"), "{again}");
-        }
+        assert_eq!(stop(&shared, "c"), None);
+        assert_eq!(stop(&shared, "a"), None);
+        let order = concord_cli::run::integration_order(&shared.lock().unwrap());
+        assert_eq!(order, ["c", "a", "b"]);
     }
 }

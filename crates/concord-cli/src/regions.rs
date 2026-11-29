@@ -230,9 +230,6 @@ pub fn after_edit(st: &mut State, agent: &str) {
     let Some(me) = st.agents.get(agent).and_then(|a| a.snapshot.clone()) else {
         return;
     };
-    if st.lean {
-        warn_of_hotspots(st, agent);
-    }
     let peers: Vec<(String, String)> = st
         .agents
         .values()
@@ -301,16 +298,6 @@ pub fn after_edit(st: &mut State, agent: &str) {
                 .insert((yielder.clone(), owner.clone(), f.file.clone()));
         }
         st.region_yields.insert((yielder.clone(), owner.clone()));
-        for f in &new {
-            let line = f.theirs.iter().chain(&f.mine).map(|h| h.old_start).min().unwrap_or(1);
-            let spots = st.hotspots.entry(f.file.clone()).or_default();
-            if !spots.iter().any(|(l, o)| *l == line && *o == owner) {
-                spots.push((line, owner.clone()));
-            }
-            // The colliding pair is told already; nobody else needs it twice.
-            st.hotspot_warned.insert((yielder.clone(), f.file.clone()));
-            st.hotspot_warned.insert((owner.clone(), f.file.clone()));
-        }
         let owner_finished = st.agents[&owner].status.done();
         let text = render(&owner, owner_finished, &new);
         st.log(
@@ -320,43 +307,6 @@ pub fn after_edit(st: &mut State, agent: &str) {
         if let Some(a) = st.agents.get_mut(&yielder) {
             a.region_notes.push(text);
             a.stats.region_conflicts += 1;
-        }
-    }
-}
-
-/// Lean: an agent that edits a file where two other agents already collided
-/// is told once where, so it puts its code elsewhere instead of colliding
-/// there too. Learned from the run itself; nothing is known in advance.
-fn warn_of_hotspots(st: &mut State, agent: &str) {
-    let touched: Vec<String> = st
-        .agents
-        .get(agent)
-        .map(|a| a.touched_files.iter().cloned().collect())
-        .unwrap_or_default();
-    for file in touched {
-        if st.hotspot_warned.contains(&(agent.to_owned(), file.clone())) {
-            continue;
-        }
-        let Some(spots) = st.hotspots.get(&file).filter(|s| !s.is_empty()) else {
-            continue;
-        };
-        let places: Vec<String> = spots
-            .iter()
-            .take(4)
-            .map(|(line, owner)| format!("near line {line} (`{owner}`'s code)"))
-            .collect();
-        let note = format!(
-            "[concord] heads-up: other agents already collided in `{file}` {}. If you add code to this file, put \
-             it somewhere else in it (another class, function or section), so you do not collide there too.",
-            places.join(", ")
-        );
-        st.hotspot_warned.insert((agent.to_owned(), file.clone()));
-        st.log(
-            "hotspot_warning",
-            json!({ "agent": agent, "file": file, "spots": spots.len() }),
-        );
-        if let Some(a) = st.agents.get_mut(agent) {
-            a.region_notes.push(note);
         }
     }
 }

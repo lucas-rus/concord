@@ -123,6 +123,9 @@ pub struct AgentInfo {
     /// The last non-conforming verdict (contracts and their problems), for
     /// the lean progress rule.
     pub last_nonconforming: Option<String>,
+    /// When the agent last finished (a run-wide sequence number): branches are
+    /// integrated in this order with --lean (see `run::integration_order`).
+    pub finish_seq: Option<u64>,
     /// Baseline outcome `(passed_alone, failing_ids)` of this agent's `check`
     /// recorded when it finishes, used to protect finished peers from regressions.
     pub check_baseline: Option<(bool, BTreeSet<String>)>,
@@ -168,10 +171,8 @@ pub struct State {
     /// Pairs (yielder, owner) with a region yielded at some point: the owner's
     /// finished work is handed over to the yielder.
     pub(crate) region_yields: BTreeSet<(String, String)>,
-    /// Lean: places where two agents collided, `file -> (base line, owner)`,
-    /// and the agents already warned about a file's hotspots.
-    pub(crate) hotspots: BTreeMap<String, Vec<(u32, String)>>,
-    pub(crate) hotspot_warned: BTreeSet<(String, String)>,
+    /// Counter for `AgentInfo::finish_seq`.
+    pub(crate) finishes: u64,
     /// Waits-for graph of the finish gate, across the contract and region
     /// layers: agent -> agents it is currently waiting for. A wait that would
     /// close a cycle is never entered (no cross-layer deadlock).
@@ -226,8 +227,7 @@ impl State {
             publish_debounce: Duration::ZERO,
             region_alerted: BTreeSet::new(),
             region_yields: BTreeSet::new(),
-            hotspots: BTreeMap::new(),
-            hotspot_warned: BTreeSet::new(),
+            finishes: 0,
             waiting: BTreeMap::new(),
             file_owners: BTreeMap::new(),
             overlap_alerted: BTreeSet::new(),
@@ -271,6 +271,7 @@ impl State {
                 check_failures: None,
                 check_baseline: None,
                 last_nonconforming: None,
+                finish_seq: None,
                 peer_check_blocks: 0,
             },
         );
@@ -1502,7 +1503,10 @@ fn peer_check_gate<'a>(
 }
 
 fn finish(st: &mut State, agent: &str) {
+    st.finishes += 1;
+    let seq = st.finishes;
     if let Some(a) = st.agents.get_mut(agent) {
+        a.finish_seq = Some(seq);
         let _ = Repo::commit_if_dirty(&a.worktree, &format!("agent {agent}: work committed by concord"));
         if let Ok(h) = st.repo.rev_parse(&a.branch) {
             a.snapshot = Some(h);
