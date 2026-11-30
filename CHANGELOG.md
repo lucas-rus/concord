@@ -2,6 +2,16 @@
 
 All notable changes to **Concord** are documented in this file.
 
+## [0.2.1] - 2026-11-30
+- **Branches are integrated in the order agents finished** (lean gate). Each finishing agent already holds the earlier finishers' code, so integrating in that order replays the merges the agents saw; integrating in dependency order could create conflicts that no agent ever had. Agents that never finished follow in dependency order.
+- **Conflicts with a finished owner and conflicting hand-offs are merged with git's conflict markers**, and the agent is held until they are resolved. The hold names each file with its conflict count, which side is whose, and the other agent's ticket.
+- **Hand-off turns say what came in** (a diffstat of the merged change) and where the agent's own acceptance check stands.
+- **Lean contract resumes ask the gate first:** a finished agent whose contracts changed is resumed only if the gate would hold it, with the gate's reason.
+- **Progress rule for contract conformance:** an agent held again with exactly the same contracts and problems after a turn is not held a third time; the contracts are accepted with a `contract_unresolved` warning and the merged code is checked by the finished-peer check and the repair pass. `non_conforming` events now record the problems.
+- **Network outages no longer use up resume attempts:** when a turn ends because the provider's host cannot be resolved, the runner waits for the network to return (polling every 5 s, up to 30 min) without counting the attempt.
+- Opt-in, off by default: `--fresh-repairs` (repair turns start a fresh session) and `--gate-variant` (experimental gate turn variants).
+- Benchmark (12-agent CommonMark, n = 3 each): efficient Concord (`--regions --trim-outputs`) passed 652/652 with 0 conflicts in every run, in 20.6 min against 35.5 min for an AI integrator agent, with 36% fewer coordination tokens and 14% lower list-price cost.
+
 ## [0.2.0] - 2026-11-28
 - **Lean gate is the default** in enforce mode (`--no-lean` turns it off; `--lean` is still accepted). A hand-off whose merge breaks none of the agent's acceptance-check tests (run before and after the merge) needs no agent turn; the check sends an agent back at most once; the repair pass after integration covers the rest.
 - **`--trim-outputs`** (OpenCode agents): command and search outputs above 8,000 characters keep their head and tail in the context; the full output is saved to a file the agent can search. File reads, edits and fetched web pages are never trimmed.
