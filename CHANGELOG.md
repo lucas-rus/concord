@@ -2,6 +2,10 @@
 
 All notable changes to **Concord** are documented in this file.
 
+## [Unreleased]
+- **Checks outside an agent's worktree run beside the agents' worktrees** (`<run>/wt/.scratch/`) instead of the system's temporary folder, with the project's dependency folders (`node_modules`, `.venv`, `venv`) linked in from the repository or an agent's worktree. A check now finds its tools as it does for the agents; before, a JavaScript project whose `tsc` lived in a parent `node_modules` reported false regressions at hand-offs and the finish gate.
+- **Integration takes a branch's own tree when it already holds every branch integrated before it** and merging it again would conflict (region coherence): its agent received, combined and checked those branches during the run, so the integration no longer re-resolves them differently. Recorded as `adopted` in the report.
+
 ## [0.2.1] - 2026-11-30
 - **Branches are integrated in the order agents finished** (lean gate). Each finishing agent already holds the earlier finishers' code, so integrating in that order replays the merges the agents saw; integrating in dependency order could create conflicts that no agent ever had. Agents that never finished follow in dependency order.
 - **Conflicts with a finished owner and conflicting hand-offs are merged with git's conflict markers**, and the agent is held until they are resolved. The hold names each file with its conflict count, which side is whose, and the other agent's ticket.
