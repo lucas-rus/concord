@@ -1358,14 +1358,10 @@ fn peer_check_gate<'a>(
         return (shared.lock().expect("state"), None);
     };
 
-    let tmp_dir = std::env::temp_dir().join(format!("concord-peercheck-{}-{}", std::process::id(), now_millis()));
-    let tmp_s = tmp_dir.to_string_lossy().into_owned();
-    if repo
-        .git(&["worktree", "add", "--detach", "--quiet", &tmp_s, &with_me])
-        .is_err()
-    {
+    let Ok(scratch) = crate::scratch::Scratch::add(&repo, &with_me, "peercheck") else {
         return (shared.lock().expect("state"), None);
-    }
+    };
+    let tmp_dir = scratch.path().to_path_buf();
 
     let mut culprit: Option<(String, String, String, Vec<String>, String)> = None;
     let timeout = crate::shell::check_timeout();
@@ -1390,21 +1386,13 @@ fn peer_check_gate<'a>(
         }
 
         // Confirm `peers_only` (without `me`) did not already fail these tests.
-        let p_tmp = std::env::temp_dir().join(format!("concord-peerbase-{}-{}", std::process::id(), now_millis()));
-        let p_tmp_s = p_tmp.to_string_lossy().into_owned();
-        if repo
-            .git(&["worktree", "add", "--detach", "--quiet", &p_tmp_s, &peers_only])
-            .is_ok()
+        if let Ok(p_tmp) = crate::scratch::Scratch::add(&repo, &peers_only, "peerbase")
+            && let Ok(p_out) = crate::shell::run_shell_timeout(&sp.cmd, p_tmp.path(), timeout)
+            && !p_out.ok
         {
-            if let Ok(p_out) = crate::shell::run_shell_timeout(&sp.cmd, &p_tmp, timeout)
-                && !p_out.ok
-            {
-                for pre in crate::together::failing_tests(&p_out.output) {
-                    regressed.remove(&pre);
-                }
+            for pre in crate::together::failing_tests(&p_out.output) {
+                regressed.remove(&pre);
             }
-            let _ = repo.git(&["worktree", "remove", "--force", &p_tmp_s]);
-            let _ = std::fs::remove_dir_all(&p_tmp);
         }
         if !regressed.is_empty() {
             culprit = Some((
@@ -1417,8 +1405,7 @@ fn peer_check_gate<'a>(
             break;
         }
     }
-    let _ = repo.git(&["worktree", "remove", "--force", &tmp_s]);
-    let _ = std::fs::remove_dir_all(&tmp_dir);
+    drop(scratch);
 
     st = shared.lock().expect("state");
     let Some((peer_name, peer_head, peer_cmd, regressed, out_text)) = culprit else {

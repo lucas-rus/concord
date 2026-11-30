@@ -216,6 +216,10 @@ pub struct Integration {
     /// (region coherence), with the files.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub unions: BTreeMap<String, Vec<String>>,
+    /// Branches that already held every branch integrated before them and whose own tree was taken when merging
+    /// them again would conflict (region coherence), with the files that conflicted.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub adopted: BTreeMap<String, Vec<String>>,
     pub tests_passed: bool,
     pub tests_output_tail: String,
     /// When `tests_passed` is false despite clean git merges, binary bisection
@@ -851,6 +855,78 @@ fn evaluate_task_checks(tasks: &[Task], dir: &Path) -> (usize, Vec<FailingTaskCh
 /// already contain them then conflict (efficiency pilot hy4-effpilot4 run 11:
 /// 3 conflicts in dependency order, one union-able overlap in finish order).
 /// Agents that never finished follow, in dependency order.
+/// Merges each agent's branch (`concord/<run_id>/<name>`) into the integration worktree in `integration.order`,
+/// recording unions, adopted trees and conflicts. Returns the integration commit after each clean merge.
+pub fn integrate_branches(
+    repo: &Repo,
+    run_id: &str,
+    iwt: &Path,
+    integration: &mut Integration,
+    allow_union: bool,
+) -> Result<Vec<(String, String)>> {
+    let mut prefix_commits: Vec<(String, String)> = Vec::new();
+    let order = integration.order.clone();
+    for name in &order {
+        let head = repo.rev_parse(&format!("concord/{run_id}/{name}"))?;
+        let msg = format!("integrate agent {name}");
+        let mut m = Repo::merge_into(iwt, &head, &msg)?;
+        if !m.clean && allow_union {
+            // Validated two-sided insertion union: both insertions kept whole,
+            // earlier agents first, AST-verified for syntax and zero duplicate defs.
+            let files = m.conflicted_files.clone();
+            let u = Repo::merge_into_union(iwt, &head, &msg, &files, false, &crate::regions::verify_union)?;
+            if u.clean {
+                integration.unions.insert(name.clone(), files);
+                m = u;
+            } else if prefix_commits.iter().all(|(done, _)| {
+                repo.rev_parse(&format!("concord/{run_id}/{done}"))
+                    .is_ok_and(|h| repo.is_ancestor(&h, &head))
+            }) && adopt_tree(iwt, &head, &msg)?
+            {
+                // The branch already holds every branch integrated so far: its agent received them during the run
+                // (hand-offs, peer merges), combined them and passed its check on that combination. Merging the
+                // same branches again only conflicts where the integration combined them differently, so the
+                // agent's own verified tree is taken.
+                integration.adopted.insert(name.clone(), files);
+                m = concord_git::MergeIntoOutcome {
+                    clean: true,
+                    conflicted_files: Vec::new(),
+                };
+            }
+        }
+        if m.clean {
+            if let Ok(iwt_repo) = Repo::open(iwt)
+                && let Ok(sha) = iwt_repo.rev_parse("HEAD")
+            {
+                prefix_commits.push((name.clone(), sha));
+            }
+        } else {
+            integration.conflicts.insert(name.clone(), m.conflicted_files);
+        }
+    }
+    Ok(prefix_commits)
+}
+
+/// Records `head` merged into the integration worktree with exactly `head`'s tree (both parents kept). Used only when
+/// `head` already contains everything integrated before it.
+fn adopt_tree(iwt: &Path, head: &str, msg: &str) -> Result<bool> {
+    let wt = Repo::open(iwt)?;
+    let id = ["-c", "user.name=concord", "-c", "user.email=concord@localhost"];
+    let steps: [Vec<&str>; 3] = [
+        [&id[..], &["merge", "--no-ff", "--no-commit", "-s", "ours", head]].concat(),
+        vec!["read-tree", "-u", "--reset", head],
+        [&id[..], &["commit", "--no-edit", "-m", msg]].concat(),
+    ];
+    for s in &steps {
+        if wt.git(s).is_err() {
+            let _ = wt.git(&["merge", "--abort"]);
+            let _ = wt.git(&["reset", "--hard", "HEAD"]);
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 pub fn integration_order(st: &State) -> Vec<String> {
     let mut order = merge_order(st);
     if st.lean {
@@ -900,6 +976,7 @@ pub fn run(cfg: &RunConfig) -> Result<RunReport> {
     let mode_s = format!("{:?}", cfg.mode).to_lowercase();
     let run_id = format!("{}-{mode_s}-{}", live::now_millis() / 1000, &uuid_v4()[..6]);
     let run_dir = cfg.out_dir.join(&run_id);
+    crate::scratch::set_run_dir(&run_dir);
     let agents_dir = run_dir.join("agents");
     std::fs::create_dir_all(&agents_dir)?;
     eprintln!(
@@ -1138,31 +1215,7 @@ pub fn run(cfg: &RunConfig) -> Result<RunReport> {
     let iwt = run_dir.join("wt").join("_integration");
     repo.worktree_add(&iwt, &format!("concord/{run_id}/integration"), &base)?;
     let allow_union = cfg.regions || (cfg.mode == Mode::Enforce && cfg.contracts);
-    let mut prefix_commits: Vec<(String, String)> = Vec::new();
-    for name in &integration.order {
-        let head = repo.rev_parse(&format!("concord/{run_id}/{name}"))?;
-        let msg = format!("integrate agent {name}");
-        let mut m = Repo::merge_into(&iwt, &head, &msg)?;
-        if !m.clean && allow_union {
-            // Validated two-sided insertion union: both insertions kept whole,
-            // earlier agents first, AST-verified for syntax and zero duplicate defs.
-            let files = m.conflicted_files.clone();
-            let u = Repo::merge_into_union(&iwt, &head, &msg, &files, false, &crate::regions::verify_union)?;
-            if u.clean {
-                integration.unions.insert(name.clone(), files);
-                m = u;
-            }
-        }
-        if m.clean {
-            if let Ok(iwt_repo) = Repo::open(&iwt)
-                && let Ok(sha) = iwt_repo.rev_parse("HEAD")
-            {
-                prefix_commits.push((name.clone(), sha));
-            }
-        } else {
-            integration.conflicts.insert(name.clone(), m.conflicted_files);
-        }
-    }
+    let mut prefix_commits = integrate_branches(&repo, &run_id, &iwt, &mut integration, allow_union)?;
 
     // Post-integration acceptance verification pass (enforce mode): once all
     // parallel features are merged together, cross-ticket dependencies are

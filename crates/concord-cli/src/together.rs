@@ -10,8 +10,7 @@
 
 use concord_git::Repo;
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::path::Path;
 
 /// Lines of test output quoted in a notice.
 const TAIL_LINES: usize = 20;
@@ -129,19 +128,8 @@ fn run_in(cmd: &str, dir: &Path) -> (bool, String) {
 
 /// Run the tests at `rev` in a temporary detached worktree.
 pub(crate) fn test_at(repo: &Repo, rev: &str, cmd: &str) -> Result<(bool, String), String> {
-    static SEQ: AtomicU64 = AtomicU64::new(0);
-    let dir: PathBuf = std::env::temp_dir().join(format!(
-        "concord-together-{}-{}",
-        std::process::id(),
-        SEQ.fetch_add(1, Ordering::Relaxed)
-    ));
-    let path = dir.to_string_lossy().into_owned();
-    repo.git(&["worktree", "add", "--detach", "--quiet", &path, rev])
-        .map_err(|e| e.to_string())?;
-    let out = run_in(cmd, &dir);
-    let _ = repo.git(&["worktree", "remove", "--force", &path]);
-    let _ = std::fs::remove_dir_all(&dir);
-    Ok(out)
+    let scratch = crate::scratch::Scratch::add(repo, rev, "together")?;
+    Ok(run_in(cmd, scratch.path()))
 }
 
 fn tail(text: &str) -> String {

@@ -672,6 +672,7 @@ fn reconstruct_report(v: &serde_json::Value, dir: &Path) -> RunReport {
                 .unwrap_or_default(),
             conflicts: Default::default(),
             unions: Default::default(),
+            adopted: Default::default(),
             tests_passed: v
                 .pointer("/integration/tests_passed")
                 .and_then(|x| x.as_bool())

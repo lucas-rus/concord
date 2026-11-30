@@ -9,6 +9,7 @@ pub mod probe;
 pub mod regions;
 pub mod report;
 pub mod run;
+pub mod scratch;
 pub mod setup;
 pub mod shell;
 pub mod together;

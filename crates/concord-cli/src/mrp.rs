@@ -334,17 +334,9 @@ pub fn bisect_prefix_failure(repo: &Repo, prefix_commits: &[(String, String)], t
     while lo < hi {
         let mid = (lo + hi) / 2;
         let rev = &prefix_commits[mid].1;
-        let tmp = std::env::temp_dir().join(format!("concord-bisect-{}-{mid}", std::process::id()));
-        let tmp_s = tmp.to_string_lossy().into_owned();
-        if repo
-            .git(&["worktree", "add", "--detach", "--quiet", &tmp_s, rev])
-            .is_err()
-        {
-            return None;
-        }
-        let (ok, _) = run_shell(test_cmd, &tmp);
-        let _ = repo.git(&["worktree", "remove", "--force", &tmp_s]);
-        let _ = std::fs::remove_dir_all(&tmp);
+        let scratch = crate::scratch::Scratch::add(repo, rev, "bisect").ok()?;
+        let (ok, _) = run_shell(test_cmd, scratch.path());
+        drop(scratch);
         if ok {
             lo = mid + 1;
         } else {
