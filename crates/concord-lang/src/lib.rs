@@ -553,6 +553,125 @@ mod tests {
         RepoIndex::new(files.iter().map(|(p, s)| python::index_file(p, s).unwrap()))
     }
 
+    /// Every call site of `target` in the uses of `from`, as (text, has a call shape).
+    fn call_sites(files: &[(&str, &str)], from: &[&str], target: &str) -> Vec<(String, bool)> {
+        let r = RepoIndex::new(files.iter().map(|(p, s)| crate::index_file(p, s).unwrap().unwrap()));
+        let from: BTreeSet<SymbolId> = from.iter().map(|f| SymbolId::new(*f)).collect();
+        let uses = r.uses_from(&from, &BTreeSet::new());
+        let mut out: Vec<(String, bool)> = uses
+            .get(&SymbolId::new(target))
+            .into_iter()
+            .flatten()
+            .map(|u| (u.text.clone(), u.call.is_some()))
+            .collect();
+        out.sort();
+        out
+    }
+
+    #[test]
+    fn python_a_method_called_on_a_shadowing_name_is_not_a_call_of_the_import() {
+        // A local list named like the imported function.
+        let py = call_sites(
+            &[
+                ("notify/email.py", "def send(to, body, user_id):\n    pass\n"),
+                (
+                    "jobs.py",
+                    "from notify.email import send\n\ndef run(x):\n    send = []\n    send.append(x)\n    send.extend([x, x])\n",
+                ),
+            ],
+            &["jobs.run"],
+            "notify.email.send",
+        );
+        assert!(!py.is_empty() && py.iter().all(|(_, call)| !call), "{py:?}");
+    }
+
+    #[test]
+    fn typescript_a_method_called_on_a_shadowing_name_is_not_a_call_of_the_import() {
+        // Another name and other methods: a local map named like an imported function.
+        let ts = call_sites(
+            &[
+                (
+                    "lib/cache.ts",
+                    "export function lookup(key: string, fallback: string): string { return key; }\n",
+                ),
+                (
+                    "lib/use.ts",
+                    "import { lookup } from './cache';\nexport function f(k: string) {\n  const lookup = new Map<string, string>();\n  lookup.set(k, 'v');\n  lookup.get(k);\n}\n",
+                ),
+            ],
+            &["lib.use.f"],
+            "lib.cache.lookup",
+        );
+        assert!(!ts.is_empty() && ts.iter().all(|(_, call)| !call), "{ts:?}");
+    }
+
+    #[test]
+    fn rust_a_method_called_on_a_shadowing_name_is_not_a_call_of_the_import() {
+        // A local Vec named like an imported function.
+        let rs = call_sites(
+            &[
+                (
+                    "src/notify/email.rs",
+                    "pub fn send(to: &str, body: &str) -> bool { true }\n",
+                ),
+                (
+                    "src/jobs.rs",
+                    "use crate::notify::email::send;\npub fn run(x: &str) {\n    let mut send: Vec<&str> = Vec::new();\n    send.push(x);\n}\n",
+                ),
+            ],
+            &["jobs.run"],
+            "notify.email.send",
+        );
+        assert!(!rs.is_empty() && rs.iter().all(|(_, call)| !call), "{rs:?}");
+    }
+
+    #[test]
+    fn real_calls_through_modules_namespaces_and_classes_are_still_checked() {
+        // Python: a call through the module, and a direct call.
+        let py = call_sites(
+            &[
+                ("notify/__init__.py", ""),
+                ("notify/email.py", "def send(to, body):\n    pass\n"),
+                (
+                    "a.py",
+                    "import notify.email\nfrom notify.email import send\n\ndef go():\n    notify.email.send('a', 'b')\n    send('c', 'd')\n",
+                ),
+            ],
+            &["a.go"],
+            "notify.email.send",
+        );
+        assert_eq!(py.len(), 2, "{py:?}");
+        assert!(py.iter().all(|(_, call)| *call), "{py:?}");
+        // TypeScript: a namespace import and a static method.
+        let ts = call_sites(
+            &[
+                (
+                    "lib/m.ts",
+                    "export function send(to: string, body: string) {}\nexport class Box {\n  static open(id: string) {}\n}\n",
+                ),
+                (
+                    "lib/u.ts",
+                    "import * as m from './m';\nimport { Box } from './m';\nexport function go() {\n  m.send('a', 'b');\n  Box.open('x');\n}\n",
+                ),
+            ],
+            &["lib.u.go"],
+            "lib.m.send",
+        );
+        assert!(ts.len() == 1 && ts[0].1, "{ts:?}");
+        let open = call_sites(
+            &[
+                ("lib/m.ts", "export class Box {\n  static open(id: string) {}\n}\n"),
+                (
+                    "lib/u.ts",
+                    "import { Box } from './m';\nexport function go() {\n  Box.open('x');\n}\n",
+                ),
+            ],
+            &["lib.u.go"],
+            "lib.m.Box.open",
+        );
+        assert!(open.len() == 1 && open[0].1, "{open:?}");
+    }
+
     #[test]
     fn resolves_cross_file_calls() {
         let r = idx(&[
