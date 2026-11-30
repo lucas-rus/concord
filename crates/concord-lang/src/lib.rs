@@ -344,12 +344,22 @@ impl RepoIndex {
                 if target == r.from {
                     continue;
                 }
+                // A call is a call *of* the symbol only when the symbol covers the whole chain: `read.push(x)`
+                // resolves to an imported `read` (the longest known prefix) but calls `push`, so its arguments
+                // say nothing about `read`'s signature. It stays a use of `read`, without a call shape.
+                let whole = match r.chain.get(1..) {
+                    None | Some([]) => true,
+                    Some(rest) => {
+                        let tail = rest.join(".");
+                        target.as_str() == tail || target.as_str().ends_with(&format!(".{tail}"))
+                    }
+                };
                 let site = UseSite {
                     path: f.path.clone(),
                     line: r.line,
                     from: r.from.clone(),
                     text: r.text.clone(),
-                    call: r.args.clone(),
+                    call: if whole { r.args.clone() } else { None },
                 };
                 let v = out.entry(target).or_default();
                 if !v.contains(&site) {

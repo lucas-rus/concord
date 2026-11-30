@@ -2,7 +2,8 @@
 
 All notable changes to **Concord** are documented in this file.
 
-## [Unreleased]
+## [0.2.2] - 2026-11-30
+- **No false contract holds from method calls on a name that shadows an import.** A call like `read.push(x)`, on a local list named like an imported function `read`, was checked against `read`'s signature ("missing required argument") and held the agent; a call now counts as a call of a symbol only when the symbol covers the whole call chain. Applies to every language front-end.
 - **Checks outside an agent's worktree run beside the agents' worktrees** (`<run>/wt/.scratch/`) instead of the system's temporary folder, with the project's dependency folders (`node_modules`, `.venv`, `venv`) linked in from the repository or an agent's worktree. A check now finds its tools as it does for the agents; before, a JavaScript project whose `tsc` lived in a parent `node_modules` reported false regressions at hand-offs and the finish gate.
 - **Integration takes a branch's own tree when it already holds every branch integrated before it** and merging it again would conflict (region coherence): its agent received, combined and checked those branches during the run, so the integration no longer re-resolves them differently. Recorded as `adopted` in the report.
 

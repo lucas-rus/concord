@@ -1789,6 +1789,37 @@ export function requestReset(user: User) {
     }
 
     #[test]
+    fn a_method_call_on_a_name_that_shadows_an_import_is_not_a_call_of_the_import() {
+        // `read` is imported, but a local list of the same name is what `read.push(...)` calls: the call's arguments
+        // must never be checked against the imported function's signature.
+        let lib = ix(
+            "m.ts",
+            "export function read(tool: string, connectionId: string, endpoint: string) {}\n",
+        );
+        let user = ix(
+            "u.ts",
+            "import { read } from './m';\nexport function go(tool: string) {\n  const read: string[] = [];\n  read.push(tool);\n}\nexport function real() { read('a', 'b', 'c'); }\n",
+        );
+        let r = RepoIndex::new([lib.clone(), user]);
+        let uses = r.uses_from(
+            &[SymbolId::new("u.go"), SymbolId::new("u.real")].into(),
+            &BTreeSet::new(),
+        );
+        let sites = &uses[&SymbolId::new("m.read")];
+        let push = sites
+            .iter()
+            .find(|s| s.text.starts_with("read.push"))
+            .expect("read.push is still a use");
+        assert_eq!(push.call, None, "read.push(...) is not a call of read");
+        let real = sites
+            .iter()
+            .find(|s| s.text.starts_with("read('a'"))
+            .expect("the real call");
+        let sig = lib.symbols[0].contract.signature.as_ref().unwrap();
+        assert!(check_call(sig, real.call.as_ref().unwrap(), false).is_empty());
+    }
+
+    #[test]
     fn call_checking_catches_a_missing_new_required_parameter() {
         let old = ix("m.ts", "export function send(to: string, body: string) {}\n");
         let new = ix(
