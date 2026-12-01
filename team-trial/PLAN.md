@@ -1,7 +1,7 @@
-# concord-team trial: test plan
+# seamlock-team trial: test plan
 
 Two people, two laptops, one small test project, about 2 hours. The goal is to find out whether
-concord-team catches real clashes, whether the verdicts are right, whether Claude acts on the notices,
+seamlock-team catches real clashes, whether the verdicts are right, whether Claude acts on the notices,
 and how much noise it makes. Everything is recorded, so you can replay it afterwards.
 
 **Roles:** **A** is the host (runs `init`). **B** is the friend (runs `join`). Wherever this plan says
@@ -15,7 +15,7 @@ and how much noise it makes. Everything is recorded, so you can replay it afterw
 | `RESULTS.md` | fill in during and after the test: expected vs observed |
 | `sandbox/` | the test project, a tiny Python shop (`python3 -m unittest`) |
 | `bin/new-sandbox.sh` | A, once: turns `sandbox/` into a fresh git repo and pushes it |
-| `bin/start.sh` | start or resume a recorded session, running `concord-team up` |
+| `bin/start.sh` | start or resume a recorded session, running `seamlock-team up` |
 | `bin/mark.sh "text"` | timestamped marker; markers starting `S<n>` become timeline sections |
 | `bin/reset.sh` | throw away all uncommitted work and go back to `origin/main` (sandbox only) |
 | `bin/finish.sh` | end the session and pack everything into one `.tar.gz` |
@@ -24,14 +24,14 @@ and how much noise it makes. Everything is recorded, so you can replay it afterw
 
 ### What gets recorded
 
-concord-team itself keeps only its latest state, so `start.sh` runs a recorder beside it:
+seamlock-team itself keeps only its latest state, so `start.sh` runs a recorder beside it:
 
 - **The feed:** every line, including people coming online, clashes, verdict flips, resolutions and messages.
 - **Clashes:** opened, changed and resolved, each with the full detail, the verdict and the advice given to the AI.
 - **AI notices:** every notice queued for the AI, captured before the AI picks it up.
 - **Snapshots:** each snapshot of both people's work, with a diff per snapshot. The diffs come from git's history of every snapshot ref, which `start.sh` turns on with `core.logAllRefUpdates always`. A bundle lets you check out the code at any moment later.
 - **Claude Code transcripts** from the test folder. These show exactly what Claude was told and what it did.
-- **Your markers**, plus `concord-team doctor` output at the start and end, and each laptop's clock offset.
+- **Your markers**, plus `seamlock-team doctor` output at the start and end, and each laptop's clock offset.
 
 `finish.sh` blanks out the team key and any relay or mailbox keys. **It does include your Claude transcripts.**
 Look at them before sending your `.tar.gz`.
@@ -41,8 +41,8 @@ Look at them before sending your `.tar.gz`.
 ## 1. Before the day (about 20 min, can be done async)
 
 **Both:**
-1. Install. If `concord-team --version` already works, skip this.
-   `curl -fsSL https://raw.githubusercontent.com/lucas-rus/concord/teams/team/install.sh | sh`
+1. Install. If `seamlock-team --version` already works, skip this.
+   `curl -fsSL https://raw.githubusercontent.com/lucas-rus/seamlock/teams/team/install.sh | sh`
 2. Install Tailscale, log in, and get both laptops into the **same tailnet**. Either A invites B in the
    admin console, or A shares the machine with B. Check with `tailscale status`: you should see each other.
 3. Have Claude Code installed. Other tools work too, but only Claude gets clashes inside its chat.
@@ -54,14 +54,14 @@ Look at them before sending your `.tar.gz`.
 team-trial/bin/new-sandbox.sh ~/ct-sandbox
 cd ~/ct-sandbox && gh repo create ct-sandbox --private --source . --push
 gh repo edit --add-collaborator <B's GitHub user>     # or: Settings → Collaborators
-concord-team init --name <A> --tool claude-code       # prints the invite: send it to B privately
-concord-team setup claude
+seamlock-team init --name <A> --tool claude-code       # prints the invite: send it to B privately
+seamlock-team setup claude
 ```
 **B:**
 ```bash
 git clone <the repo URL> ~/ct-sandbox && cd ~/ct-sandbox
-concord-team join --name <B> --tool claude-code ct1_...
-concord-team setup claude
+seamlock-team join --name <B> --tool claude-code ct1_...
+seamlock-team setup claude
 ```
 Use short lowercase names and **make sure they're different**; the tool doesn't check. Both of you
 should also confirm you can `git push` to the repo, because S10 needs it.
@@ -72,20 +72,20 @@ Get on a voice call. Each person keeps three terminal tabs open, all in `~/ct-sa
 
 - **Tab 1:** `…/team-trial/bin/start.sh`, the live team view. Leave it running.
 - **Tab 2:** Claude Code (`claude`), started **after** `setup claude`.
-- **Tab 3:** a shell for `mark.sh`, `reset.sh` and `concord-team` commands.
+- **Tab 3:** a shell for `mark.sh`, `reset.sh` and `seamlock-team` commands.
 
 Tip: `alias m=…/team-trial/bin/mark.sh r=…/team-trial/bin/reset.sh` saves typing.
 
 S0 checks:
 - [ ] `start.sh` prints a clock offset. Write both offsets in RESULTS.md. Above ±1 s, fix the clock (System Settings → Date & Time → set automatically).
-- [ ] Each view shows the other person as online within about a minute. If not, run `concord-team doctor`, and on macOS allow incoming connections for python if a firewall prompt appears.
+- [ ] Each view shows the other person as online within about a minute. If not, run `seamlock-team doctor`, and on macOS allow incoming connections for python if a firewall prompt appears.
 - [ ] Ask Claude in Tab 2: *"What is my team working on right now?"* It should mention the team brief from session start.
 - [ ] `m "S0 done"` (both).
 
 ## 3. How each scenario runs
 
 1. Both run `m "S<n> start"`. You'll mark the same moment, and that's fine.
-2. Do the steps **in the order given**. When a step says **wait**, wait the full time. concord-team
+2. Do the steps **in the order given**. When a step says **wait**, wait the full time. seamlock-team
    snapshots and polls every 2–10 s. In the dry run, an edit's "first touched" time was recorded up to
    about 10 s after the edit itself. Two edits closer together than that are effectively a tie.
 3. Watch Tab 1 and note anything unexpected with `m "..."`, for example `m "verdict feels wrong"` or `m "took ages"`.
@@ -118,10 +118,10 @@ One thing to watch in every scenario: **does Claude bring up the clash on its ow
 - **Don't reset.** Go straight to S4.
 
 ### S4: Urgent flips the verdict
-- **B (Tab 3):** `concord-team urgent on`
+- **B (Tab 3):** `seamlock-team urgent on`
 - **Expected (both, within ~10 s):** "B marked their work URGENT", then ↺ "verdict changed": now **A yields**.
 - **A → Claude:** *"Anything from my team?"* Does A's Claude pick up the new verdict?
-- **B:** `concord-team urgent off`. **Expected:** it flips back to "B yields".
+- **B:** `seamlock-team urgent off`. **Expected:** it flips back to "B yields".
 - **End:** both reset.
 
 ### S5: Compatible change (should be quiet)
@@ -137,7 +137,7 @@ One thing to watch in every scenario: **does Claude bring up the clash on its ow
 - **Expected:**
   - **A:** ⚠ "your change … breaks B's code", **you fix**, with a hint to give `user_id` a default. B's call site should be named.
   - **B:** ⚠ "A changed send_email …", **A fixes**.
-- **A → Claude:** *"continue"*. Does it make `user_id` optional on its own, or tell B with `concord-team say`?
+- **A → Claude:** *"continue"*. Does it make `user_id` optional on its own, or tell B with `seamlock-team say`?
 - **Expected after A's fix:** ✓ resolved on both. B may keep an ℹ compatible line, which is fine.
 
 ### S7: Breaking change, changer was first
@@ -146,7 +146,7 @@ One thing to watch in every scenario: **does Claude bring up the clash on its ow
 - **B:** *"Create shop/receipt.py with receipt_line(name, cents) that returns name, a colon and format_price(cents)."*
   B's Claude only sees the old signature in B's own clone.
 - **Expected:** B gets ⚠ "A changed format_price", **you adapt**. A gets "B adapts".
-- **B → Claude:** *"continue"*. Does it update the call to pass a currency, even though its own copy of pricing.py still has the old signature? This is a known gap: concord-team can't pull A's code into B's clone.
+- **B → Claude:** *"continue"*. Does it update the call to pass a currency, even though its own copy of pricing.py still has the old signature? This is a known gap: seamlock-team can't pull A's code into B's clone.
 
 ### S8: Duplicate helper
 - **A:** *"Add a function slugify(text) at the end of shop/users.py that lowercases and replaces spaces with dashes."*
@@ -155,10 +155,10 @@ One thing to watch in every scenario: **does Claude bring up the clash on its ow
 - **Expected:** ⚠ "you and … both added `slugify`", **B reuses A's**. A ✖ "same lines" clash may appear too, since both edits are at the end of the file. Note whether you get one or both.
 
 ### S9: Messages, online and offline
-- **A:** `concord-team say <B> "taking orders.py for 10 minutes"`. B's view shows it.
+- **A:** `seamlock-team say <B> "taking orders.py for 10 minutes"`. B's view shows it.
 - **B → Claude:** *"Anything from my team?"* Claude should mention the message.
-- **B:** `concord-team say team "testing messages"`. A sees it.
-- **B:** quit Tab 1 with Ctrl-C (offline). **A:** `concord-team say <B> "are you there?"`
+- **B:** `seamlock-team say team "testing messages"`. A sees it.
+- **B:** quit Tab 1 with Ctrl-C (offline). **A:** `seamlock-team say <B> "are you there?"`
   **Expected:** "nobody online to receive it". The message is lost, because there's no relay; that's a known limit.
 - **B:** run `start.sh` again (it resumes the same session).
 
@@ -223,7 +223,7 @@ From the tool's own backlog and the dry run:
 - **The AI only hears about a clash on its next tool call or prompt.** It doesn't interrupt Claude mid-thought.
 - **"Who was first" is a few seconds coarse, and it uses each laptop's clock.**
 - **Messages to someone offline are lost**, because there's no relay or mailbox in this setup.
-- **concord-team can't bring a teammate's code into your clone.** You only get told about it.
+- **seamlock-team can't bring a teammate's code into your clone.** You only get told about it.
 - **It doesn't check that names are unique or that you joined in the right repo.**
 - **Only analyzed languages are understood.** The sandbox is Python, which is supported.
 - **Breaking your own callers isn't flagged.** It only compares people with each other and with main.

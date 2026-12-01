@@ -21,7 +21,7 @@ KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SESSIONS = os.path.join(KIT, "sessions")
 OUT = os.path.join(SESSIONS, "report")
 CLASH_ICONS = ("✖", "⚠", "ℹ", "✎", "↺", "✓ resolved")
-NOTICE_MARKS = ("concord-team", "What to do:", "→ you ", "✖ ", "⚠ ", "✉ ", "resolved:")
+NOTICE_MARKS = ("seamlock-team", "What to do:", "→ you ", "✖ ", "⚠ ", "✉ ", "resolved:")
 
 
 def jl(path):
@@ -108,7 +108,7 @@ def claude_events(d, who, off):
                         i = c.get("input") or {}
                         what = i.get("file_path") or i.get("command") or i.get("pattern") or ""
                         ev.append((t, who, "tool", f"🔧 Claude {c.get('name')}: {what}", {"sid": sid}))
-                    elif c.get("type") == "text" and re.search(r"concord|clash|teammate|signature|yield|adapt", c.get("text", ""), re.I):
+                    elif c.get("type") == "text" and re.search(r"seamlock|clash|teammate|signature|yield|adapt", c.get("text", ""), re.I):
                         ev.append((t, who, "reply", f"💬 Claude: {c['text']}", {"sid": sid}))
             elif any(m in raw for m in NOTICE_MARKS):
                 body = text_of(msg.get("content")) if msg else ""
@@ -117,7 +117,7 @@ def claude_events(d, who, off):
                     body = a.get("content") or a.get("stdout") or a.get("text") or raw
                 if typ == "user" and isinstance(msg.get("content"), list) and any(
                         isinstance(c, dict) and c.get("type") == "tool_result" for c in msg["content"]):
-                    kind, label = "tool-result", "📄 concord output Claude read"
+                    kind, label = "tool-result", "📄 seamlock output Claude read"
                 else:
                     kind, label = "notice", "📨 team notice reached Claude"
                 ev.append((t, who, kind, f"{label}: {body}", {"sid": sid, "raw": raw}))
@@ -178,7 +178,7 @@ def main():
 
     rows.sort(key=lambda r: r[0])
     names = sorted(people)
-    L = ["# concord-team trial: what happened", ""]
+    L = ["# seamlock-team trial: what happened", ""]
     L.append("People: " + ", ".join(
         f"**{n}** ({hm(p['start'])}–{hm(p['end']) if p.get('end') else 'not finished'}, clock offset "
         f"{offset_text(p)})" for n, p in people.items()))

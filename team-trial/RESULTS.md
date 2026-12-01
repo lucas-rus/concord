@@ -1,4 +1,4 @@
-# concord-team trial: results
+# seamlock-team trial: results
 
 Date: ____  ·  A: ____  ·  B: ____  ·  clock offsets: A ____ s, B ____ s
 

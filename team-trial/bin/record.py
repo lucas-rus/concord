@@ -1,7 +1,7 @@
-"""Background recorder for a concord-team session.
+"""Background recorder for a seamlock-team session.
 
-Every second it reads concord-team's state in <repo>/.concord/team and appends
-what changed to JSONL files in the session folder, because concord-team itself
+Every second it reads seamlock-team's state in <repo>/.seamlock/team and appends
+what changed to JSONL files in the session folder, because seamlock-team itself
 only keeps the latest state (feed: last 50 lines; inbox: emptied when the AI
 reads it; open clashes: current only; snapshots: overwritten).
 
@@ -21,7 +21,7 @@ import sys
 import time
 
 repo, out, start = sys.argv[1], sys.argv[2], int(sys.argv[3])
-td = os.path.join(repo, ".concord", "team")
+td = os.path.join(repo, ".seamlock", "team")
 STATE = os.path.join(out, ".recorder.json")
 
 

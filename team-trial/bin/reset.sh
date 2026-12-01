@@ -11,4 +11,4 @@ git checkout -q main 2>/dev/null || true
 git reset -q --hard "$TARGET"
 git clean -fdq
 S="$(open_session || true)"; [ -n "$S" ] && log_event "$S" note "reset to $(git rev-parse --short HEAD)"
-echo "clean at $(git rev-parse --short HEAD). wait until your concord-team view shows no open clashes before the next scenario."
+echo "clean at $(git rev-parse --short HEAD). wait until your seamlock-team view shows no open clashes before the next scenario."

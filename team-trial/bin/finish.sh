@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 # End the session: gather everything into the session folder and pack it as one .tar.gz
 # to send to your friend (or to whoever builds the timeline).
-# Stop `concord-team up` (Ctrl-C in start.sh) first.
+# Stop `seamlock-team up` (Ctrl-C in start.sh) first.
 set -euo pipefail
 source "$(dirname "$0")/_common.sh"
 S="$(open_session || true)"; [ -n "$S" ] && [ -d "$S" ] || { echo "no open session" >&2; exit 1; }
-if [ -f "$REPO/.concord/team/up.json" ] && kill -0 "$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["pid"])' "$REPO/.concord/team/up.json" 2>/dev/null)" 2>/dev/null; then
-  echo "concord-team up is still running: stop it (Ctrl-C in start.sh), then run finish.sh again" >&2; exit 1
+if [ -f "$REPO/.seamlock/team/up.json" ] && kill -0 "$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["pid"])' "$REPO/.seamlock/team/up.json" 2>/dev/null)" 2>/dev/null; then
+  echo "seamlock-team up is still running: stop it (Ctrl-C in start.sh), then run finish.sh again" >&2; exit 1
 fi
 cd "$REPO"
 log_event "$S" session "finished"
 START="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["start"])' "$S/info.json")"
-concord-team doctor > "$S/doctor-end.txt" 2>&1 || true
+seamlock-team doctor > "$S/doctor-end.txt" 2>&1 || true
 
-# 1. concord-team's own state files, with secrets (team key, relay/mailbox keys) blanked out
+# 1. seamlock-team's own state files, with secrets (team key, relay/mailbox keys) blanked out
 mkdir -p "$S/state"
-for f in .concord/team/*.json; do
+for f in .seamlock/team/*.json; do
   python3 -I - "$f" "$S/state/$(basename "$f")" <<'PY'
 import json, re, sys
 def scrub(v):
@@ -35,8 +35,8 @@ done
 # 2. snapshot history from the reflogs, and a diff per snapshot
 mkdir -p "$S/snapshots"
 : > "$S/snapshots/index.jsonl"
-for ref in $(git for-each-ref --format='%(refname)' refs/concord); do
-  label="${ref#refs/concord/}"; label="${label//\//-}"
+for ref in $(git for-each-ref --format='%(refname)' refs/seamlock); do
+  label="${ref#refs/seamlock/}"; label="${label//\//-}"
   prev=""
   # reflog is newest first; walk oldest first
   git reflog show --date=unix --format='%H %gd' "$ref" 2>/dev/null | sed '1!G;h;$!d' | while read -r sha gd; do
@@ -68,7 +68,7 @@ if [ "$i" -gt 0 ]; then
   git bundle create -q "$S/snapshots.bundle" --all 2>/dev/null || git bundle create "$S/snapshots.bundle" --all
   git for-each-ref --format='%(refname)' refs/ct-trial | xargs -n1 git update-ref -d
 fi
-git log --all --graph --date=iso --format='%h %ad %an %s' -- . ':!.concord' > "$S/git-log.txt" 2>/dev/null || true
+git log --all --graph --date=iso --format='%h %ad %an %s' -- . ':!.seamlock' > "$S/git-log.txt" 2>/dev/null || true
 
 # 4. Claude Code transcripts of sessions in this folder during the test
 CDIR="$HOME/.claude/projects/$(printf '%s' "$REPO" | sed 's/[^A-Za-z0-9]/-/g')"
